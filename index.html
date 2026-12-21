@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>On-call calendar</title>
+<meta name="claude:search" content="A shared monthly on-call duty calendar. Anyone can add a roster by typing a name and the days they are on call, separated by commas, and the days are marked on the month grid with a colour per person. Rosters can be edited or deleted by anyone, and several people can share a day. Clean, minimalist, mobile-first rota or shift planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6e6e6e,#9b9b9b);--line:light-dark(#ececec,#242424);--soft:light-dark(#f6f6f6,#171717);--red:#e4002b;--sheet:light-dark(#fff,#161616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.wrap{max-width:880px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;border-top:4px solid var(--ink);padding-top:14px}
+h1{margin:0;font-size:clamp(34px,9vw,52px);line-height:1.02;font-weight:800;font-stretch:112%;letter-spacing:-.02em}
+h1 small{display:block;font-size:15px;font-weight:500;font-stretch:100%;letter-spacing:0;color:var(--mute);margin-bottom:4px}
+.nav{display:flex;gap:4px;flex:none}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line)}
+.ib:hover{background:var(--soft)}
+.ib svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.today-btn{height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);font-size:14px;font-weight:600}
+.today-btn[hidden]{display:none}
+.note{margin:12px 0 0;font-size:13px;color:var(--mute)}
+
+.week,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.week{margin-top:22px;font-size:13px;color:var(--mute);font-weight:600}
+.week span{padding:0 0 8px 6px}
+.grid{border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.grid>*{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:68px}
+.d{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px;text-align:left;position:relative;transition:background .15s}
+.d:hover{background:var(--soft)}
+.n{font-size:15px;font-weight:600;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-variant-numeric:tabular-nums}
+.d.today .n{background:var(--red);color:#fff}
+.d.sel{background:var(--soft);box-shadow:inset 0 0 0 2px var(--ink)}
+.d.dim>.dots,.d.dim>.chips{opacity:.18}
+.dots{display:flex;flex-wrap:wrap;gap:4px;padding-left:2px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+.more{font-size:11px;font-weight:700;color:var(--mute);line-height:1}
+.chips{display:none;flex-direction:column;gap:3px;width:100%}
+.chip{font-size:12.5px;font-weight:600;line-height:1.2;padding:3px 6px;border-radius:5px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink);border-left:3px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:640px){.grid>*{min-height:108px}.dots{display:none}.chips{display:flex}}
+
+section{margin-top:32px}
+h2{margin:0 0 12px;font-size:21px;line-height:1.15;font-weight:700;font-stretch:108%}
+h2 span{color:var(--mute);font-weight:500}
+ul{list-style:none;margin:0;padding:0}
+.duty li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px;font-weight:500}
+.duty li:first-child{border-top:1px solid var(--line)}
+.sw{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.empty{color:var(--mute);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0}
+
+.ppl li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.ppl li:first-child{border-top:1px solid var(--line)}
+.p{flex:1;display:flex;align-items:center;gap:12px;padding:12px 0;text-align:left;min-height:60px}
+.p b{display:block;font-weight:600;font-size:17px;line-height:1.25}
+.p i{display:block;font-style:normal;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.p.on b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--c)}
+.edit{height:44px;padding:0 14px;border-radius:22px;font-size:14px;font-weight:600;color:var(--mute)}
+.edit:hover{background:var(--soft);color:var(--ink)}
+
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));height:56px;padding:0 26px 0 20px;border-radius:28px;background:var(--ink);color:var(--bg);font-weight:700;font-size:16px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgb(0 0 0/.18);z-index:5}
+.fab svg{width:20px;height:20px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
+
+dialog{border:0;padding:0;background:var(--sheet);color:var(--ink);width:min(520px,100%);max-width:100%;border-radius:20px;box-shadow:0 20px 60px rgb(0 0 0/.3)}
+dialog::backdrop{background:rgb(0 0 0/.42)}
+@media(max-width:600px){dialog{margin:auto 0 0;border-radius:20px 20px 0 0;max-height:92%}}
+form{padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
+.sh h3{margin:0;font-size:22px;font-weight:700;font-stretch:108%;line-height:1.15}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input[type=text]{width:100%;height:50px;font:inherit;font-size:17px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink)}
+input[type=text]:focus{border-color:var(--ink);outline:none}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.hint.err{color:var(--red);font-weight:600}
+.prev{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;min-height:30px}
+.prev span{min-width:30px;height:30px;padding:0 6px;display:grid;place-items:center;border-radius:15px;background:var(--c);color:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:10px;margin-top:22px;align-items:center}
+.btn{height:50px;padding:0 22px;border-radius:25px;font-weight:700;font-size:16px}
+.btn.pri{background:var(--ink);color:var(--bg);flex:1}
+.btn.pri:disabled{opacity:.35;cursor:not-allowed}
+.btn.sec{border:1px solid var(--line)}
+.btn.del{color:var(--red);padding:0 10px}
+.btn.delc{background:var(--red);color:#fff;flex:1}
+.confirm{display:none}
+form.asking .confirm{display:block}
+form.asking .main{display:none}
+.confirm p{font-size:17px;margin:0}
+
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;font-size:15px;transition:.2s;z-index:10;width:max-content;max-width:calc(100% - 32px)}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{height:40px;padding:0 14px;border-radius:10px;font-weight:700;color:var(--bg);background:color-mix(in srgb,var(--bg) 16%,transparent)}
+.toast button[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><small>On-call calendar</small><span id="title">Month</span></h1>
+    <div class="nav">
+      <button class="today-btn" id="go-today" type="button" hidden>Today</button>
+      <button class="ib" id="prev" type="button" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="ib" id="next" type="button" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
+  </header>
+  <p class="note" id="mode" hidden>Preview: sample names, saved only on this device. Connect Supabase to share with everyone.</p>
+
+  <div class="week" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+  <div class="grid" id="grid" role="grid"></div>
+
+  <section>
+    <h2 id="day-title">On call</h2>
+    <ul class="duty" id="duty"></ul>
+  </section>
+
+  <section>
+    <h2>This month <span id="count"></span></h2>
+    <ul class="ppl" id="ppl"></ul>
+  </section>
+</div>
+
+<button class="fab" id="add" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add roster</button>
+
+<dialog id="sheet">
+  <form id="form" novalidate>
+    <div class="main">
+      <div class="sh"><h3 id="f-title">Add roster</h3><button class="ib" type="button" id="f-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <label for="f-name">Name</label>
+      <input type="text" id="f-name" autocomplete="off" maxlength="60" placeholder="e.g. Amara Okafor">
+      <p class="hint" id="f-name-hint"></p>
+      <label for="f-days">Days on call</label>
+      <input type="text" id="f-days" autocomplete="off" inputmode="text" placeholder="e.g. 2, 5, 9, 14-16">
+      <p class="hint" id="f-days-hint">Separate days with commas. Use a dash for a run of days, like 14-16.</p>
+      <div class="prev" id="f-prev"></div>
+      <div class="acts">
+        <button class="btn del" type="button" id="f-del" hidden>Delete</button>
+        <button class="btn sec" type="button" id="f-cancel">Cancel</button>
+        <button class="btn pri" type="submit" id="f-save">Save</button>
+      </div>
+    </div>
+    <div class="confirm">
+      <div class="sh"><h3>Delete roster?</h3></div>
+      <p id="c-text"></p>
+      <div class="acts">
+        <button class="btn sec" type="button" id="c-keep">Keep</button>
+        <button class="btn delc" type="button" id="c-del">Delete</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"><span id="t-msg"></span><button type="button" id="t-undo" hidden>Undo</button></div>
+
+<script src="config.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const cfg = window.ONCALL_CONFIG || {};
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const WD = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const PAL = ["#2f6fed","#0f9d76","#e8890c","#8e44d6","#d6336c","#1d9bb5","#6c8a12","#c2561a","#4a5bd4","#9a6b3f","#b8329e","#2a8a4a"];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const key = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
+const norm = s => s.trim().replace(/\s+/g, " ");
+const colorOf = name => { let h = 0; for (const ch of name.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0; return PAL[h % PAL.length]; };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+/* ---------- storage: Supabase when configured, this browser otherwise ---------- */
+const LKEY = "oncall.v1";
+const local = {
+  read() { try { return JSON.parse(localStorage.getItem(LKEY)) } catch { return null } },
+  write(rows) { try { localStorage.setItem(LKEY, JSON.stringify(rows)) } catch {} mem = rows },
+  all() { return mem },
+  async list(month) { return mem.filter(r => r.month === month) },
+  async add(r) { const row = { ...r, id: uid() }; this.write([...mem, row]); return row },
+  async update(id, ch) { this.write(mem.map(r => r.id === id ? { ...r, ...ch } : r)) },
+  async remove(id) { this.write(mem.filter(r => r.id !== id)) },
+  async restore(row) { this.write([...mem.filter(r => r.id !== row.id), row]) },
+  subscribe() { addEventListener("storage", e => { if (e.key === LKEY) { mem = local.read() || []; load() } }) }
+};
+let mem = [];
+
+const remote = {
+  db: null,
+  async init() {
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"; s.onload = ok; s.onerror = no; document.head.append(s) });
+    this.db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  },
+  async list(month) { const { data, error } = await this.db.from("rosters").select("id,name,month,days").eq("month", month); if (error) throw error; return data },
+  async add(r) { const { data, error } = await this.db.from("rosters").insert(r).select("id,name,month,days").single(); if (error) throw error; return data },
+  async update(id, ch) { const { error } = await this.db.from("rosters").update(ch).eq("id", id); if (error) throw error },
+  async remove(id) { const { error } = await this.db.from("rosters").delete().eq("id", id); if (error) throw error },
+  async restore(row) { const { error } = await this.db.from("rosters").insert({ id: row.id, name: row.name, month: row.month, days: row.days }); if (error) throw error },
+  subscribe() {
+    this.db.channel("rosters").on("postgres_changes", { event: "*", schema: "public", table: "rosters" }, () => load()).subscribe();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) load() });
+  }
+};
+
+let store = local;
+
+/* ---------- state ---------- */
+const now = new Date();
+let Y = now.getFullYear(), M = now.getMonth(), sel = now.getDate(), focus = null;
+let rows = [];
+let editing = null;      // row being edited, or null for new
+let lastDeleted = null;
+
+function seed() {
+  const k = key(Y, M), dim = new Date(Y, M + 1, 0).getDate();
+  const pick = arr => arr.filter(d => d <= dim);
+  return [
+    { id: uid(), name: "Amara Okafor", month: k, days: pick([1, 5, 9, 13, 17, 21, 25, 29]) },
+    { id: uid(), name: "Tunde Bello", month: k, days: pick([2, 6, 10, 14, 18, 22, 26, 30]) },
+    { id: uid(), name: "Grace Mensah", month: k, days: pick([3, 7, 11, 15, 19, 23, 27, 31]) },
+    { id: uid(), name: "Daniel Ade", month: k, days: pick([4, 8, 9, 12, 16, 20, 21, 24, 28]) },
+    { id: uid(), name: "Ifeoma Nwosu", month: k, days: pick([5, 6, 7, 21, 22, 23]) }
+  ];
+}
+
+/* ---------- helpers ---------- */
+function parseDays(str, max) {
+  const days = new Set(), bad = [];
+  const toks = str.replace(/\s*[-–—]\s*/g, "-").split(/[\s,;]+/).filter(Boolean);
+  for (const t of toks) {
+    let m;
+    if ((m = t.match(/^(\d{1,2})$/))) {
+      const d = +m[1]; if (d >= 1 && d <= max) days.add(d); else bad.push(t);
+    } else if ((m = t.match(/^(\d{1,2})-(\d{1,2})$/))) {
+      const a = +m[1], b = +m[2];
+      if (a >= 1 && b <= max && a <= b) for (let d = a; d <= b; d++) days.add(d); else bad.push(t);
+    } else bad.push(t);
+  }
+  return { days: [...days].sort((a, b) => a - b), bad };
+}
+function ranges(days) {
+  const out = []; let s = null, p = null;
+  for (const d of [...days].sort((a, b) => a - b)) {
+    if (s === null) s = p = d; else if (d === p + 1) p = d; else { out.push(s === p ? s : `${s}–${p}`); s = p = d }
+  }
+  if (s !== null) out.push(s === p ? s : `${s}–${p}`);
+  return out.join(", ");
+}
+function toast(msg, undo) {
+  $("t-msg").textContent = msg; $("t-undo").hidden = !undo; $("toast").classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").classList.remove("show"), undo ? 6000 : 3000);
+}
+
+/* ---------- render ---------- */
+function render() {
+  const dim = new Date(Y, M + 1, 0).getDate();
+  const off = (new Date(Y, M, 1).getDay() + 6) % 7;
+  const isNow = Y === now.getFullYear() && M === now.getMonth();
+  if (sel > dim) sel = dim;
+  $("title").textContent = `${MONTHS[M]} ${Y}`;
+  $("go-today").hidden = isNow;
+
+  const byDay = Array.from({ length: dim + 1 }, () => []);
+  const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
+  for (const r of sorted) for (const d of r.days) if (d <= dim) byDay[d].push(r);
+
+  let h = "<div></div>".repeat(off);
+  for (let d = 1; d <= dim; d++) {
+    const on = byDay[d];
+    const cls = ["d", isNow && d === now.getDate() ? "today" : "", d === sel ? "sel" : "", focus && !on.some(r => r.id === focus) ? "dim" : ""].join(" ");
+    const dots = on.slice(0, 4).map(r => `<span class="dot" style="--c:${colorOf(r.name)}"></span>`).join("") + (on.length > 4 ? `<span class="more">+${on.length - 4}</span>` : "");
+    const chips = on.slice(0, 3).map(r => `<span class="chip" style="--c:${colorOf(r.name)}">${esc(r.name.split(" ")[0])}</span>`).join("") + (on.length > 3 ? `<span class="more">+${on.length - 3} more</span>` : "");
+    const label = `${d} ${MONTHS[M]}, ${on.length ? on.length + " on call: " + on.map(r => r.name).join(", ") : "no one on call"}`;
+    h += `<button type="button" class="${cls}" data-d="${d}" aria-label="${esc(label)}" aria-pressed="${d === sel}"><span class="n">${d}</span><span class="dots">${dots}</span><span class="chips">${chips}</span></button>`;
+  }
+  const tail = (7 - (off + dim) % 7) % 7;
+  h += "<div></div>".repeat(tail);
+  $("grid").innerHTML = h;
+
+  const sd = new Date(Y, M, sel);
+  $("day-title").textContent = `On call · ${WD[sd.getDay()]} ${sel} ${MONTHS[M]}`;
+  const on = byDay[sel];
+  $("duty").innerHTML = on.length
+    ? on.map(r => `<li><span class="sw" style="--c:${colorOf(r.name)}"></span>${esc(r.name)}</li>`).join("")
+    : `<li class="empty" style="display:block">No one is on call this day yet.</li>`;
+
+  $("count").textContent = sorted.length ? `· ${sorted.length} ${sorted.length === 1 ? "person" : "people"}` : "";
+  $("ppl").innerHTML = sorted.length
+    ? sorted.map(r => `<li><button type="button" class="p${focus === r.id ? " on" : ""}" data-f="${esc(r.id)}" style="--c:${colorOf(r.name)}" aria-pressed="${focus === r.id}"><span class="sw"></span><span><b>${esc(r.name)}</b><i>${r.days.length} ${r.days.length === 1 ? "day" : "days"} · ${ranges(r.days)}</i></span></button><button type="button" class="edit" data-e="${esc(r.id)}" aria-label="Edit ${esc(r.name)}">Edit</button></li>`).join("")
+    : `<li class="empty" style="display:block">No rosters for ${MONTHS[M]} yet. Tap “Add roster” to add yours.</li>`;
+}
+
+let loadSeq = 0;
+async function load() {
+  const seq = ++loadSeq, k = key(Y, M);
+  try {
+    const got = await store.list(k);
+    if (seq !== loadSeq) return;
+    rows = got.map(r => ({ ...r, days: (r.days || []).map(Number) }));
+    if (focus && !rows.some(r => r.id === focus)) focus = null;
+  } catch (e) { console.error(e); toast("Couldn't load rosters. Check your connection.") }
+  render();
+}
+
+function go(dm) {
+  const d = new Date(Y, M + dm, 1); Y = d.getFullYear(); M = d.getMonth();
+  const isNow = Y === now.getFullYear() && M === now.getMonth();
+  sel = isNow ? now.getDate() : 1; focus = null; rows = []; render(); load();
+}
+
+/* ---------- sheet ---------- */
+const sheet = $("sheet"), form = $("form");
+function openSheet(row) {
+  editing = row || null;
+  form.classList.remove("asking");
+  $("f-title").textContent = `${row ? "Edit" : "Add"} roster · ${MONTHS[M]}`;
+  $("f-name").value = row ? row.name : "";
+  $("f-days").value = row ? row.days.join(", ") : "";
+  $("f-del").hidden = !row;
+  check();
+  sheet.showModal();
+  if (!row) setTimeout(() => $("f-name").focus(), 50);
+}
+function closeSheet() { sheet.close(); editing = null }
+
+function check() {
+  const dim = new Date(Y, M + 1, 0).getDate();
+  const name = norm($("f-name").value);
+  const { days, bad } = parseDays($("f-days").value, dim);
+  const dup = name && rows.find(r => r.name.toLowerCase() === name.toLowerCase() && r.id !== editing?.id);
+  const nh = $("f-name-hint");
+  nh.textContent = dup ? `${dup.name} already has a roster this month. These days will be added to it.` : "";
+  const dh = $("f-days-hint");
+  if (bad.length) { dh.textContent = `${MONTHS[M]} has ${dim} days. Check: ${bad.join(", ")}`; dh.classList.add("err") }
+  else { dh.textContent = "Separate days with commas. Use a dash for a run of days, like 14-16."; dh.classList.remove("err") }
+  const c = colorOf(name || "x");
+  $("f-prev").innerHTML = days.map(d => `<span style="--c:${c}">${d}</span>`).join("");
+  $("f-save").disabled = !name || !days.length || bad.length > 0;
+  return { name, days, bad, dup };
+}
+
+form.addEventListener("input", check);
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const { name, days, bad, dup } = check();
+  if (!name || !days.length || bad.length) return;
+  $("f-save").disabled = true;
+  try {
+    if (dup) {
+      const merged = [...new Set([...dup.days, ...days])].sort((a, b) => a - b);
+      await store.update(dup.id, { days: merged });
+      if (editing) await store.remove(editing.id);
+      toast(`Updated ${dup.name}`);
+    } else if (editing) {
+      await store.update(editing.id, { name, days });
+      toast(`Saved ${name}`);
+    } else {
+      await store.add({ name, month: key(Y, M), days });
+      toast(`Added ${name}`);
+    }
+    closeSheet(); await load();
+  } catch (err) { console.error(err); toast("Couldn't save. Check your connection and try again."); $("f-save").disabled = false }
+});
+$("f-close").onclick = $("f-cancel").onclick = closeSheet;
+sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet() });
+$("f-del").onclick = () => { $("c-text").textContent = `${editing.name}'s roster for ${MONTHS[M]} will be removed from the calendar.`; form.classList.add("asking") };
+$("c-keep").onclick = () => form.classList.remove("asking");
+$("c-del").onclick = async () => {
+  const row = editing;
+  try {
+    await store.remove(row.id); lastDeleted = row; closeSheet(); await load();
+    toast(`Deleted ${row.name}`, true);
+  } catch (err) { console.error(err); toast("Couldn't delete. Try again.") }
+};
+$("t-undo").onclick = async () => {
+  if (!lastDeleted) return;
+  const row = lastDeleted; lastDeleted = null; $("toast").classList.remove("show");
+  try { await store.restore(row); await load(); toast(`Restored ${row.name}`) } catch (err) { console.error(err); toast("Couldn't restore.") }
+};
+
+/* ---------- events ---------- */
+$("grid").addEventListener("click", e => { const b = e.target.closest("[data-d]"); if (b) { sel = +b.dataset.d; render() } });
+$("ppl").addEventListener("click", e => {
+  const ed = e.target.closest("[data-e]");
+  if (ed) return openSheet(rows.find(r => r.id === ed.dataset.e));
+  const f = e.target.closest("[data-f]");
+  if (f) { focus = focus === f.dataset.f ? null : f.dataset.f; render() }
+});
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("go-today").onclick = () => { Y = now.getFullYear(); M = now.getMonth(); go(0) };
+$("add").onclick = () => openSheet(null);
+addEventListener("keydown", e => {
+  if (sheet.open || e.target.matches("input")) return;
+  if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1);
+});
+addEventListener("claude:export", e => e.detail.setRows("#ppl", rows.map(r => ({ Name: r.name, Month: `${MONTHS[M]} ${Y}`, "Days on call": ranges(r.days) }))));
+
+/* ---------- start ---------- */
+(async () => {
+  render();
+  if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+    try { await remote.init(); store = remote } catch (e) { console.error(e); toast("Couldn't reach the database.") }
+  }
+  if (store === local) {
+    const saved = local.read();
+    mem = saved || seed();
+    if (!saved) local.write(mem);
+    $("mode").hidden = false;
+  }
+  store.subscribe();
+  await load();
+})();
+}
+</script>
+</body>
+</html>
